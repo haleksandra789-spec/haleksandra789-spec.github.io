@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//pereskokoval//meetings//RU
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:2026-12-19-1500@pereskokoval
+DTSTAMP:20261217T141717Z
+DTSTART:20261219T100000Z
+DTEND:20261219T130000Z
+SUMMARY:Арт-терапия: Общая композиция\, где 
+ важен каждый
+LOCATION:«Мастерская Художника»\, Челябинск
+ \, ул. Пушкина\, 27
+DESCRIPTION:Стоимость: 1000 ₽\nЗапись: https://vk.me/per
+ eskokoval
+END:VEVENT
+END:VCALENDAR

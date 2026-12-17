@@ -738,9 +738,9 @@
       <div class="cal-main reveal" id="calMain" hidden>
         <div class="cal-card">
           <div class="cal-bar">
-            <button class="cal-nav" type="button" id="calPrev" aria-label="Предыдущий месяц">‹</button>
+            <button class="cal-nav" type="button" id="calPrev" aria-label="Предыдущий месяц со встречами">‹</button>
             <h3 id="calTitle" aria-live="polite"></h3>
-            <button class="cal-nav" type="button" id="calFwd" aria-label="Следующий месяц">›</button>
+            <button class="cal-nav" type="button" id="calFwd" aria-label="Следующий месяц со встречами">›</button>
           </div>
           <div class="cal-grid" id="calGrid"></div>
           <div id="calExtra"></div>
@@ -1184,35 +1184,15 @@
     if (!list.length) return;
     const next = list.find(m => m.future && m.day) || list.find(m => m.future);
     const months = [...new Set(list.map(m => m.ym))];
-    const minYm = months[0], maxYm = [months[months.length - 1], thisYm].sort()[1];
-    const shift = (ym, k) => { const n = ym.slice(0, 4) * 12 + +ym.slice(5) - 1 + k; return Math.floor(n / 12) + '-' + pad(n % 12 + 1); };
+    const before = ym => months.filter(x => x < ym).pop(), after = ym => months.find(x => x > ym); // соседние месяцы со встречами
     const ymName = ym => { const n = MON[ym.slice(5) - 1]; return n[0].toUpperCase() + n.slice(1) + ' ' + ym.slice(0, 4); };
     const dateText = m => m.day ? m.day + ' ' + gen(m.mo) + ' ' + m.y + ', ' + m.wd : ymName(m.ym) + ', день не записан';
     const status = m => m.date === today ? 'сегодня' : m.future ? 'будет' : 'прошла';
     const where = m => [m.place, m.address].filter(Boolean).join(', ');
     const nw = s => s ? '<span class="cal-nw">' + esc(s) + '</span>' : ''; // время и цена не рвутся на две строки
 
-    // Файл .ics для «Добавить в календарь». Время Челябинска (UTC+5) переводится в UTC
-    function ics(m) {
-      const t = (m.time || '').match(/(\d{1,2}):(\d\d)(?:\s*-\s*(\d{1,2}):(\d\d))?/);
-      const z = ms => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
-      const txt = s => String(s).replace(/[\;,]/g, '\\$&').replace(/\n/g, '\\n');
-      let when;
-      if (t) {
-        const a = Date.UTC(m.y, m.mo, m.day, t[1] - 5, +t[2]);
-        when = ['DTSTART:' + z(a), 'DTEND:' + z(t[3] ? Date.UTC(m.y, m.mo, m.day, t[3] - 5, +t[4]) : a + 9e6)];
-      } else {
-        when = ['DTSTART;VALUE=DATE:' + m.date.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + z(Date.UTC(m.y, m.mo, m.day + 1)).slice(0, 8)];
-      }
-      return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//pereskokoval//meetings//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
-        'UID:' + m.date + (t ? '-' + t[1] + t[2] : '') + '@pereskokoval', 'DTSTAMP:' + z(Date.now())].concat(when, [
-        'SUMMARY:' + txt('Арт-терапия: ' + m.title),
-        'LOCATION:' + txt([m.place, 'Челябинск', m.address].filter(Boolean).join(', ')),
-        'DESCRIPTION:' + txt((m.price ? 'Стоимость: ' + m.price + '\n' : '') + 'Запись: ' + VK),
-        'END:VEVENT', 'END:VCALENDAR']).map(l => l.replace(/(.{36})(?=.)/g, '$1\r\n ')).join('\r\n') + '\r\n';
-    }
     const signup = m => '<div class="btns"><a class="btn btn-primary" href="' + VK + '" target="_blank" rel="noopener">Записаться</a>' +
-      (m.day ? '<a class="btn btn-ghost" download="vstrecha-' + m.date + '.ics" href="data:text/calendar;charset=utf-8,' + encodeURIComponent(ics(m)) + '">Добавить в календарь</a>' : '') + '</div>';
+      (m.day ? '<a class="btn btn-ghost" href="ics/' + m.date + '.ics">Добавить в календарь</a>' : '') // файл делает tools/make_ics.mjs при выкладке + '</div>';
 
     // Карточка «Ближайшая встреча»
     const nextBox = $('calNext');
@@ -1235,8 +1215,8 @@
     function drawMonth() {
       const y = +cur.slice(0, 4), mo = cur.slice(5) - 1, here = inMonth(cur);
       $('calTitle').textContent = ymName(cur);
-      $('calPrev').disabled = cur <= minYm;
-      $('calFwd').disabled = cur >= maxYm;
+      $('calPrev').disabled = !before(cur);
+      $('calFwd').disabled = !after(cur);
       let h = 'пн вт ср чт пт сб вс'.split(' ').map(w => '<span class="cal-wd" aria-hidden="true">' + w + '</span>').join('') +
         '<span></span>'.repeat((new Date(y, mo, 1).getDay() + 6) % 7); // неделя с понедельника
       for (let d = 1, n = new Date(y, mo + 1, 0).getDate(); d <= n; d++) {
@@ -1268,9 +1248,9 @@
       const ms = list.filter(m => m.date === sel), jump = (ym, text) => ym ? '<button type="button" class="btn btn-ghost" data-ym="' + ym + '" aria-label="К месяцу со встречами: ' + ymName(ym) + '">' + text + '</button>' : '';
       document.querySelectorAll('#cal [data-date]').forEach(b => b.setAttribute('aria-pressed', b.dataset.date === sel));
       if (ms.length) { $('calDetail').innerHTML = ms.map(card).join('<hr>'); return; }
-      const before = months.filter(x => x < cur).pop(), after = months.find(x => x > cur);
+      const prev = before(cur), nxt = after(cur);
       $('calDetail').innerHTML = '<p class="cal-soon">' + (cur < thisYm ? 'В этом месяце встреч не было' : 'На этот месяц встреч пока нет') + '</p><div class="btns">' +
-        jump(before, '‹ ' + (before && ymName(before))) + jump(after, (after && ymName(after)) + ' ›') + '</div>';
+        jump(prev, '‹ ' + (prev && ymName(prev))) + jump(nxt, (nxt && ymName(nxt)) + ' ›') + '</div>';
     }
     function go(ym, date) { // показать месяц; без даты открывается встреча этого месяца (сначала будущая)
       if (ym !== cur) { cur = ym; drawMonth(); }
@@ -1284,8 +1264,8 @@
       '<li><button type="button" class="cal-row' + (m.future ? ' future' : '') + '" data-date="' + m.date + '"><b>' + (m.day ? m.day + ' ' : '') + MON[m.mo].slice(0, 3) + '</b><span>' + esc(m.title) + '</span><i>' + (m.future ? status(m) : m.format === 'группа' ? '' : esc(m.format || '')) + '</i></button></li>').join('') + '</ul>').join('');
 
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, detail = $('calDetail');
-    $('calPrev').addEventListener('click', () => go(shift(cur, -1)));
-    $('calFwd').addEventListener('click', () => go(shift(cur, 1)));
+    $('calPrev').addEventListener('click', () => before(cur) && go(before(cur)));
+    $('calFwd').addEventListener('click', () => after(cur) && go(after(cur)));
     $('cal').addEventListener('click', e => {
       const day = e.target.closest('[data-date]'), ph = e.target.closest('.cal-ph'), jump = e.target.closest('[data-ym]');
       if (ph) { set = [...ph.parentNode.querySelectorAll('img')]; show(set.indexOf(ph.firstChild)); lb.showModal(); }
